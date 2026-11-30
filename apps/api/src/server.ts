@@ -7,6 +7,7 @@ import { PrismaClient } from "@mediahub/database";
 import { z } from "zod";
 import { registerAuthRoutes } from "./auth.js";
 import { registerMediaRoutes } from "./media.js";
+import { registerPublicationRoutes } from "./publications.js";
 
 const Env = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -63,6 +64,7 @@ export async function buildServer(): Promise<FastifyInstance> {
     tiktok: { status: "not_connected", capabilities: [], reason: "OAuth ainda não configurado." },
   } }));
   await registerAuthRoutes(app, db, { appUrl: env.APP_URL, production: env.NODE_ENV === "production" });
+  await registerPublicationRoutes(app, db, { appUrl: env.APP_URL, production: env.NODE_ENV === "production" });
   await registerMediaRoutes(app, db, { endpoint: env.S3_ENDPOINT, region: env.S3_REGION, bucket: env.S3_BUCKET, accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY, redisUrl: env.REDIS_URL });
   app.addHook("onClose", async () => { await db.$disconnect(); });
   return app;
