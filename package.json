@@ -1,0 +1,24 @@
+{
+  "name": "mediahub",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.26.1",
+  "engines": {
+    "node": ">=24 <27"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @mediahub/api --filter @mediahub/web --filter @mediahub/media-worker dev",
+    "dev:api": "pnpm --filter @mediahub/api dev",
+    "dev:web": "pnpm --filter @mediahub/web dev",
+    "dev:media-worker": "pnpm --filter @mediahub/media-worker dev",
+    "db:generate": "pnpm --filter @mediahub/database prisma:generate",
+    "db:migrate": "pnpm --filter @mediahub/database prisma:migrate",
+    "db:deploy": "pnpm --filter @mediahub/database prisma:deploy",
+    "typecheck": "pnpm db:generate && pnpm -r typecheck",
+    "build": "pnpm db:generate && pnpm -r build",
+    "test": "pnpm --filter @mediahub/api test"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

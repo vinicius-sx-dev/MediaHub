@@ -1,0 +1,53 @@
+name: CI
+on:
+  push:
+    branches: ["main", "feat/**"]
+  pull_request:
+    branches: ["main"]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_USER: mediahub
+          POSTGRES_PASSWORD: mediahub_dev
+          POSTGRES_DB: mediahub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mediahub -d mediahub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://mediahub:mediahub_dev@localhost:5432/mediahub?schema=public
+      APP_URL: http://localhost:3000
+      API_URL: http://localhost:4000
+      NODE_ENV: test
+      MEDIAHUB_MODE: demo
+      LIVE_PUBLISHING_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm db:deploy
+      - run: pnpm typecheck
+      - run: pnpm build
+      - name: Start API for auth smoke checks
+        run: |
+          pnpm dev:api > /tmp/mediahub-api.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail http://localhost:4000/health/ready; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/mediahub-api.log
+          exit 1
+      - run: pnpm test
