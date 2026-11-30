@@ -41,4 +41,34 @@ const wrongPassword = await fetch(`${api}/api/v1/auth/login`, {
   body: JSON.stringify({ email, password: "wrong-password" }),
 });
 assert.equal(wrongPassword.status, 401);
-console.log("MediaHub auth smoke checks passed.");
+
+const duplicate = await fetch(`${api}/api/v1/auth/register`, {
+  method: "POST",
+  headers: jsonHeaders,
+  body: JSON.stringify({ email, password: "correct-horse-25!", displayName: "Teste duplicado" }),
+});
+assert.equal(duplicate.status, 409, "duplicate email must not create another account");
+
+const foreignOrigin = await fetch(`${api}/api/v1/auth/register`, {
+  method: "POST",
+  headers: { ...jsonHeaders, origin: "https://attacker.example" },
+  body: JSON.stringify({ email: `foreign-${crypto.randomUUID()}@example.test`, password: "correct-horse-25!", displayName: "Origem externa" }),
+});
+assert.equal(foreignOrigin.status, 403, "mutations from an untrusted origin must be rejected");
+
+const secondRegister = await fetch(`${api}/api/v1/auth/register`, {
+  method: "POST",
+  headers: jsonHeaders,
+  body: JSON.stringify({ email: `second-${crypto.randomUUID()}@example.test`, password: "correct-horse-25!", displayName: "Segundo usuário" }),
+});
+assert.equal(secondRegister.status, 201);
+const secondCookie = secondRegister.headers.getSetCookie().find(value => value.startsWith("mediahub_session="))?.split(";")[0];
+assert.ok(secondCookie);
+const otherTenant = await fetch(`${api}/api/v1/workspaces/${account.workspaces[0].id}/media/upload-intents`, {
+  method: "POST",
+  headers: { ...jsonHeaders, cookie: secondCookie },
+  body: JSON.stringify({ fileName: "test.mp4", contentType: "video/mp4", sizeBytes: 1024 }),
+});
+assert.equal(otherTenant.status, 403, "a user from another workspace must not create an upload");
+
+console.log("MediaHub auth and tenant smoke checks passed.");
