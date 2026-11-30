@@ -9,19 +9,16 @@ import { pipeline } from "node:stream/promises";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { PrismaClient } from "@mediahub/database";
 import { Worker } from "bullmq";
-import IORedis from "ioredis";
+import { Redis } from "ioredis";
 import ffprobePath from "ffprobe-static";
 
-const redis = new IORedis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: null });
+const redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: null });
 const db = new PrismaClient();
 const s3 = new S3Client({
   endpoint: process.env.S3_ENDPOINT ?? "http://localhost:9000",
   region: process.env.S3_REGION ?? "us-east-1",
   forcePathStyle: true,
-  credentials: {
-    accessKeyId: process.env.S3_ACCESS_KEY_ID ?? "mediahub",
-    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? "mediahub_dev_secret",
-  },
+  credentials: { accessKeyId: process.env.S3_ACCESS_KEY_ID ?? "mediahub", secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? "mediahub_dev_secret" },
 });
 const bucket = process.env.S3_BUCKET ?? "mediahub";
 const MAX_BYTES = 500 * 1024 * 1024;
@@ -32,12 +29,11 @@ const MIME_FORMAT: Record<string, string[]> = {
   "video/x-matroska": ["matroska", "webm"],
   "video/x-msvideo": ["avi"],
 };
-const videoMetadata = `-v error -protocol_whitelist file,pipe -show_format -show_streams -of json`.split(" ");
 
 function probe(filePath: string): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     if (!ffprobePath) return reject(new Error("ffprobe binary is not available"));
-    const child = spawn(ffprobePath, [...videoMetadata, filePath], { shell: false, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(ffprobePath, ["-v", "error", "-protocol_whitelist", "file,pipe", "-show_format", "-show_streams", "-of", "json", filePath], { shell: false, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
     let errors = "";
     const timer = setTimeout(() => child.kill("SIGKILL"), 30_000);
@@ -55,8 +51,7 @@ function probe(filePath: string): Promise<Record<string, unknown>> {
     });
   });
 }
-
-async function headBytes(filePath: string) {
+async function readHeader(filePath: string) {
   const file = await open(filePath, "r");
   try {
     const buffer = Buffer.alloc(512);
@@ -66,7 +61,7 @@ async function headBytes(filePath: string) {
 }
 function validSignature(bytes: Buffer) {
   return (bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp")
-    || (bytes.length >= 4 && bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])))
+    || (bytes.length >= 4 && bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
     || (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "AVI ")
     || (bytes.length >= 188 && bytes[0] === 0x47);
 }
@@ -88,7 +83,7 @@ const worker = new Worker("media.probe", async job => {
     await pipeline(object.Body as Readable, createWriteStream(local, { flags: "wx" }));
     const info = await stat(local);
     if (info.size !== Number(asset.sizeBytes) || info.size > MAX_BYTES) throw new Error("Stored file size is invalid");
-    if (!validSignature(await headBytes(local))) throw new Error("Unsupported file signature");
+    if (!validSignature(await readHeader(local))) throw new Error("Unsupported file signature");
     const metadata = await probe(local);
     const streams = Array.isArray(metadata.streams) ? metadata.streams as Array<Record<string, unknown>> : [];
     const video = streams.find(stream => stream.codec_type === "video");
@@ -108,11 +103,7 @@ const worker = new Worker("media.probe", async job => {
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
-}, {
-  connection: redis,
-  concurrency: 2,
-  limiter: { max: 10, duration: 1000 },
-});
+}, { connection: redis, concurrency: 2, limiter: { max: 10, duration: 1000 } });
 
 worker.on("failed", (job, error) => console.error(JSON.stringify({ event: "media_job_failed", jobId: job?.id, assetId: job?.data?.assetId, message: error.message })));
 worker.on("error", error => console.error(JSON.stringify({ event: "media_worker_error", message: error.message })));
