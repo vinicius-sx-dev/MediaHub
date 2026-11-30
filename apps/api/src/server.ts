@@ -11,7 +11,7 @@ import { registerMediaRoutes } from "./media.js";
 const Env = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   APP_URL: z.string().url().default("http://localhost:3000"),
-  DATABASE_URL: z.string().url().optional(),
+  DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url().default("redis://localhost:6379"),
   S3_ENDPOINT: z.string().url().default("http://localhost:9000"),
   S3_REGION: z.string().default("us-east-1"),
@@ -22,6 +22,17 @@ const Env = z.object({
   LIVE_PUBLISHING_ENABLED: z.enum(["true", "false"]).default("false").transform(value => value === "true"),
 });
 const env = Env.parse(process.env);
+if (env.NODE_ENV === "production") {
+  const required = ["APP_URL", "DATABASE_URL", "REDIS_URL", "S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"];
+  const missing = required.filter(name => !process.env[name]);
+  if (missing.length) throw new Error("Missing production configuration: " + missing.join(", "));
+  if (!env.APP_URL.startsWith("https://") || !env.S3_ENDPOINT.startsWith("https://") || !env.REDIS_URL.startsWith("rediss://")) {
+    throw new Error("Production requires HTTPS for APP_URL and S3_ENDPOINT, and TLS for REDIS_URL.");
+  }
+  if (env.S3_ACCESS_KEY_ID === "mediahub" || env.S3_SECRET_ACCESS_KEY === "mediahub_dev_secret") {
+    throw new Error("Development storage credentials are forbidden in production.");
+  }
+}
 const db = new PrismaClient();
 
 export async function buildServer(): Promise<FastifyInstance> {

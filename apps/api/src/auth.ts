@@ -21,9 +21,9 @@ const COOKIE = "mediahub_session";
 const SESSION_DAYS = 14;
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-function rejectForeignOrigin(request: FastifyRequest, reply: FastifyReply, appUrl: string) {
+function rejectForeignOrigin(request: FastifyRequest, reply: FastifyReply, appUrl: string, production: boolean) {
   const origin = request.headers.origin;
-  if (origin && origin !== appUrl) {
+  if ((production && !origin) || (origin && origin !== appUrl)) {
     reply.code(403).send({ code: "ORIGIN_NOT_ALLOWED", message: "Origem não autorizada." });
     return false;
   }
@@ -64,7 +64,7 @@ export async function registerAuthRoutes(
   options: { appUrl: string; production: boolean },
 ) {
   app.post("/api/v1/auth/register", async (request, reply) => {
-    if (!rejectForeignOrigin(request, reply, options.appUrl)) return;
+    if (!rejectForeignOrigin(request, reply, options.appUrl, options.production)) return;
     const input = Register.safeParse(request.body);
     if (!input.success) return reply.code(400).send({ code: "INVALID_INPUT", message: "Confira nome, e-mail e senha." });
     const email = input.data.email.toLowerCase();
@@ -99,7 +99,7 @@ export async function registerAuthRoutes(
   });
 
   app.post("/api/v1/auth/login", { config: { rateLimit: { max: 8, timeWindow: "1 minute" } } }, async (request, reply) => {
-    if (!rejectForeignOrigin(request, reply, options.appUrl)) return;
+    if (!rejectForeignOrigin(request, reply, options.appUrl, options.production)) return;
     const input = Login.safeParse(request.body);
     if (!input.success) return reply.code(400).send({ code: "INVALID_INPUT", message: "E-mail ou senha inválidos." });
     const user = await db.user.findUnique({ where: { email: input.data.email.toLowerCase() } });
@@ -111,7 +111,7 @@ export async function registerAuthRoutes(
   });
 
   app.post("/api/v1/auth/logout", async (request, reply) => {
-    if (!rejectForeignOrigin(request, reply, options.appUrl)) return;
+    if (!rejectForeignOrigin(request, reply, options.appUrl, options.production)) return;
     const token = request.cookies[COOKIE];
     if (token && token.length <= 128) {
       await db.session.updateMany({
@@ -135,7 +135,7 @@ export async function registerAuthRoutes(
   });
 
   app.post("/api/v1/workspaces", async (request, reply) => {
-    if (!rejectForeignOrigin(request, reply, options.appUrl)) return;
+    if (!rejectForeignOrigin(request, reply, options.appUrl, options.production)) return;
     const user = await getSessionUser(db, request);
     if (!user) return reply.code(401).send({ code: "UNAUTHENTICATED", message: "Entre na sua conta para continuar." });
     const input = CreateWorkspace.safeParse(request.body);
