@@ -61,7 +61,7 @@ async function readHeader(filePath: string) {
 }
 function validSignature(bytes: Buffer) {
   return (bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp")
-    || (bytes.length >= 4 && bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
+    || (bytes.length >= 4 && Buffer.from([0x1a, 0x45, 0xdf, 0xa3]).equals(bytes.subarray(0, 4)))
     || (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "AVI ")
     || (bytes.length >= 188 && bytes[0] === 0x47);
 }
