@@ -1,22 +1,21 @@
 # Estado da implementação
 
-Atualizado em 2026-11-30. Branch feat/mediahub-mvp.
+Atualizado em 2026-11-30. Branch: feat/mediahub-mvp.
+
+## Funcionalidades verificadas
 
 | Módulo | Situação | Evidência/pendência |
 |---|---|---|
-| Monorepo e infraestrutura | Base pronta | pnpm, PostgreSQL, Redis, MinIO e GitHub Actions |
-| Conta e workspaces | Implementado | Sessão Argon2id/cookie, migration e smoke test no CI |
-| Web | Parcialmente funcional | Dashboard, registro, login e biblioteca de mídia |
-| Upload S3/MinIO | Backend e tela implementados | URL assinada, membership, limite de 500 MiB; bucket local requer criação inicial |
-| Worker de mídia | Implementado inicial | BullMQ, FFprobe, assinatura de container, dimensões/duração e SHA-256 |
-| Upload multipart/resumível | Pendente | PUT único até 500 MiB nesta etapa |
-| Variantes/FFmpeg | Pendente | Ainda não há transcode nem crop/preview |
-| RBAC/isolamento tenant | Parcial | Upload valida membership e papel; outras rotas de domínio ainda não existem |
-| Publicação/OAuth social | Pendente | Políticas/aprovações e credenciais ainda não validadas |
-| Analytics/IA | Pendente | Nenhuma métrica social real disponível |
-| Testes de integração de mídia | Pendente | CI atual cobre auth e build; precisa MinIO/Redis e fixture de vídeo |
+| Monorepo | Implementado | Next.js, Fastify, Prisma, worker e Compose |
+| Conta e sessão | Implementado e verificado | Argon2id; cookie HttpOnly/SameSite; sessão persistida como hash |
+| Workspaces | Parcialmente implementado | membership Owner; papéis completos e convites pendentes |
+| Interface web | Implementada parcialmente | Dashboard, registro, login e biblioteca de mídia |
+| Upload para storage | Implementado no backend e conectado à tela | URL PUT assinada, valida membership, tipo/extensão e limite de 500 MiB |
+| Inspeção de mídia | Worker implementado | BullMQ, FFprobe, assinatura/container, dimensão, duração e SHA-256 |
+| CI | Verde no commit 1caf0c6 | migration PostgreSQL, typecheck, build, auth smoke, rejeição de origem externa e tentativa cross-tenant |
+| Lockfile | Em geração | CI captura dependências resolvidas; próximo passo é salvar o pnpm-lock.yaml e ativar --frozen-lockfile |
 
-## Rotas implementadas
+## Rotas
 
 - POST /api/v1/auth/register; POST /api/v1/auth/login; POST /api/v1/auth/logout; GET /api/v1/auth/me
 - POST /api/v1/workspaces
@@ -25,16 +24,25 @@ Atualizado em 2026-11-30. Branch feat/mediahub-mvp.
 - POST /api/v1/workspaces/:workspaceId/media/:assetId/complete
 - GET /health/live; GET /health/ready; GET /api/v1/status
 
-As redes permanecem desconectadas, sem publicações ao vivo. O fluxo de upload depende de bucket privado e CORS de origem explícita. A URL assinada tem curta duração.
+Upload ainda requer a criação inicial do bucket privado mediahub pelo console MinIO local. O app envia o original; o worker não gera variantes nem transcodifica. Upload multipart/resumível não está incluído.
 
-## Próximas etapas prioritárias
+## Decisões técnicas
 
-1. Verificar novo CI após alterações de mídia/web.
-2. Criar testes reais para upload, arquivo inválido, tenant e worker, com Redis/MinIO.
-3. Implementar upload multipart e FFmpeg com limites por worker.
-4. Completar papéis/convites/MFA/recovery e autorização por recurso.
-5. Avaliar documentação oficial e políticas atuais de cada plataforma antes de integrar OAuth.
-6. Construir workflow de publicação, calendários, outbox, retries e reconciliação.
-7. Implementar analytics, proveniência, IA com provedores configuráveis e controles de custo.
+- Monólito modular em pnpm; workers independentes para trabalho de mídia. PostgreSQL mantém estado de negócio; Redis/BullMQ executa jobs.
+- Modo demo está separado de live. Nenhum dado sintético é apresentado como métrica real, nenhum adaptador social está conectado e LIVE_PUBLISHING_ENABLED começa false.
+- Upload direto ao bucket via URL assinada curta. Arquivo original é imutável; inspeção ocorre em processo separado.
+- Token de sessão aleatório não é guardado em texto. Senhas são hash Argon2id.
+- Configuração de produção falha se faltar URL de banco, Redis TLS, HTTPS de app/storage ou credenciais de storage não default.
+- Documentação social não presume capacidade ou aprovação. Cada API depende de revisão oficial e credenciais.
 
-Nenhum serviço externo foi conectado e nenhuma publicação pública ocorreu.
+## Funcionalidades pendentes para o escopo da especificação
+
+- Recuperação de conta, MFA, convites, RBAC e isolamento tenant aplicados em todos os recursos.
+- Upload multipart/resumível, licenças, variantes, thumbnails/crop, normalização e transcoding FFmpeg.
+- Biblioteca completa, criação de conteúdo, revisões, editor multiplataforma, aprovação, calendário e agendamentos persistidos/outbox.
+- OAuth, publicação e sincronização de métricas nas três plataformas; falta validar APIs/políticas atuais e configurar credenciais/aprovações.
+- Studio IA (transcrição, análise, texto, capas, legendas) com fornecedores configuráveis e limites.
+- Analytics autorizados, dicionário de métricas, filtros, importação, insights estatísticos, experimentos e exports.
+- Auditoria de segurança, testes de upload/worker, testes cross-tenant para todos endpoints, backups e observabilidade.
+
+Nenhuma publicação real foi realizada; nenhum canal social está conectado. O produto ainda não satisfaz integralmente os critérios de aceite do MVP descrito na especificação.
