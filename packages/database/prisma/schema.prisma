@@ -71,6 +71,7 @@ model Workspace {
   accounts  SocialAccount[]
   assets    MediaAsset[]
   contents  Content[]
+  outboxEvents OutboxEvent[]
 
   @@map("workspaces")
 }
@@ -132,6 +133,7 @@ model Content {
   assetId      String?       @map("asset_id") @db.Uuid
   title        String?
   topic        String?
+  description  String?
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
   workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -147,7 +149,13 @@ model Publication {
   contentId      String              @map("content_id") @db.Uuid
   accountId      String              @map("account_id") @db.Uuid
   status         PublicationStatus   @default(DRAFT)
+  title          String?
   caption        String?
+  privacy        String              @default("private")
+  platformOptions Json?               @map("platform_options")
+  revision       Int                 @default(1)
+  approvedRevision Int?              @map("approved_revision")
+  approvedById   String?             @map("approved_by_id")
   scheduledAt    DateTime?           @map("scheduled_at") @db.Timestamptz
   remoteId       String?             @map("remote_id")
   approvedAt     DateTime?           @map("approved_at") @db.Timestamptz
@@ -157,6 +165,7 @@ model Publication {
   account        SocialAccount       @relation(fields: [accountId], references: [id], onDelete: Cascade)
   attempts       PublicationAttempt[]
   metrics        MetricSnapshot[]
+  outboxEvents   OutboxEvent[]
 
   @@unique([accountId, remoteId])
   @@index([status, scheduledAt])
@@ -192,4 +201,26 @@ model MetricSnapshot {
 
   @@index([publicationId, metricKey, observedAt])
   @@map("metric_snapshots")
+}
+
+model OutboxEvent {
+  id             String       @id @default(uuid()) @db.Uuid
+  workspaceId    String       @map("workspace_id") @db.Uuid
+  publicationId  String       @map("publication_id") @db.Uuid
+  eventType      String       @map("event_type")
+  payload        Json
+  dedupeKey      String       @unique @map("dedupe_key")
+  status         String       @default("pending")
+  availableAt    DateTime     @map("available_at") @db.Timestamptz
+  claimedAt      DateTime?    @map("claimed_at") @db.Timestamptz
+  deliveredAt    DateTime?    @map("delivered_at") @db.Timestamptz
+  attempts       Int          @default(0)
+  lastErrorCode  String?      @map("last_error_code")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  workspace      Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  publication    Publication  @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+
+  @@index([status, availableAt])
+  @@index([workspaceId, createdAt])
+  @@map("outbox_events")
 }
