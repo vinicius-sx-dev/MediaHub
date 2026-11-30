@@ -6,11 +6,18 @@ import rateLimit from "@fastify/rate-limit";
 import { PrismaClient } from "@mediahub/database";
 import { z } from "zod";
 import { registerAuthRoutes } from "./auth.js";
+import { registerMediaRoutes } from "./media.js";
 
 const Env = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   APP_URL: z.string().url().default("http://localhost:3000"),
   DATABASE_URL: z.string().url().optional(),
+  REDIS_URL: z.string().url().default("redis://localhost:6379"),
+  S3_ENDPOINT: z.string().url().default("http://localhost:9000"),
+  S3_REGION: z.string().default("us-east-1"),
+  S3_BUCKET: z.string().default("mediahub"),
+  S3_ACCESS_KEY_ID: z.string().default("mediahub"),
+  S3_SECRET_ACCESS_KEY: z.string().default("mediahub_dev_secret"),
   MEDIAHUB_MODE: z.enum(["demo", "live"]).default("demo"),
   LIVE_PUBLISHING_ENABLED: z.enum(["true", "false"]).default("false").transform(value => value === "true"),
 });
@@ -18,59 +25,37 @@ const env = Env.parse(process.env);
 const db = new PrismaClient();
 
 export async function buildServer(): Promise<FastifyInstance> {
-  const app = Fastify({
-    logger: { redact: ["req.headers.authorization", "req.headers.cookie"] },
-    trustProxy: false,
-    bodyLimit: 1_048_576,
-    requestIdHeader: "x-request-id",
-  });
-
+  const app = Fastify({ logger: { redact: ["req.headers.authorization", "req.headers.cookie"] }, trustProxy: false, bodyLimit: 1_048_576, requestIdHeader: "x-request-id" });
   await app.register(helmet, { contentSecurityPolicy: false });
-  await app.register(cors, {
-    origin: env.APP_URL,
-    credentials: true,
-    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-  });
+  await app.register(cors, { origin: env.APP_URL, credentials: true, methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"] });
   await app.register(cookie);
   await app.register(rateLimit, { max: 120, timeWindow: "1 minute" });
-
   app.setErrorHandler((error, request, reply) => {
     const safeError = error instanceof Error ? error : new Error("Unknown request error");
     request.log.error({ err: safeError, requestId: request.id }, "request failed");
     const candidate = "statusCode" in safeError ? safeError.statusCode : undefined;
     const statusCode = typeof candidate === "number" && candidate >= 400 && candidate < 500 ? candidate : 500;
-    return reply.status(statusCode).send({
-      code: statusCode === 500 ? "INTERNAL_ERROR" : "REQUEST_ERROR",
-      message: statusCode === 500 ? "Ocorreu um erro interno." : safeError.message,
-      requestId: request.id,
-    });
+    return reply.status(statusCode).send({ code: statusCode === 500 ? "INTERNAL_ERROR" : "REQUEST_ERROR", message: statusCode === 500 ? "Ocorreu um erro interno." : safeError.message, requestId: request.id });
   });
-
   app.get("/health/live", async () => ({ status: "ok" }));
   app.get("/health/ready", async (_request, reply) => {
     try {
       await db.$queryRaw`SELECT 1`;
-      return reply.send({ status: "ready", dependencies: { database: "ok", redis: "not_configured", storage: "not_configured" } });
+      return reply.send({ status: "ready", dependencies: { database: "ok", redis: "configured", storage: "configured" } });
     } catch {
-      return reply.code(503).send({ status: "degraded", dependencies: { database: "unavailable", redis: "not_configured", storage: "not_configured" } });
+      return reply.code(503).send({ status: "degraded", dependencies: { database: "unavailable", redis: "configured", storage: "configured" } });
     }
   });
-  app.get("/api/v1/status", async () => ({
-    product: "MediaHub",
-    mode: env.MEDIAHUB_MODE,
-    livePublishingEnabled: env.LIVE_PUBLISHING_ENABLED,
-    integrations: {
-      youtube: { status: "not_connected", capabilities: [], reason: "OAuth ainda não configurado." },
-      instagram: { status: "not_connected", capabilities: [], reason: "OAuth ainda não configurado." },
-      tiktok: { status: "not_connected", capabilities: [], reason: "OAuth ainda não configurado." },
-    },
-  }));
+  app.get("/api/v1/status", async () => ({ product: "MediaHub", mode: env.MEDIAHUB_MODE, livePublishingEnabled: env.LIVE_PUBLISHING_ENABLED, integrations: {
+    youtube: { status: "not_connected", capabilities: [], reason: "OAuth ainda não configurado." },
+    instagram: { status: "not_connected", capabilities: [], reason: "OAuth ainda não configurado." },
+    tiktok: { status: "not_connected", capabilities: [], reason: "OAuth ainda não configurado." },
+  } }));
   await registerAuthRoutes(app, db, { appUrl: env.APP_URL, production: env.NODE_ENV === "production" });
-
+  await registerMediaRoutes(app, db, { endpoint: env.S3_ENDPOINT, region: env.S3_REGION, bucket: env.S3_BUCKET, accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY, redisUrl: env.REDIS_URL });
   app.addHook("onClose", async () => { await db.$disconnect(); });
   return app;
 }
-
 const app = await buildServer();
 try {
   await app.listen({ host: process.env.HOST ?? "0.0.0.0", port: Number(process.env.PORT ?? 4000) });

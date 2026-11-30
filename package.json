@@ -7,9 +7,10 @@
     "node": ">=24 <27"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter @mediahub/api --filter @mediahub/web dev",
+    "dev": "pnpm --parallel --filter @mediahub/api --filter @mediahub/web --filter @mediahub/media-worker dev",
     "dev:api": "pnpm --filter @mediahub/api dev",
     "dev:web": "pnpm --filter @mediahub/web dev",
+    "dev:media-worker": "pnpm --filter @mediahub/media-worker dev",
     "db:generate": "pnpm --filter @mediahub/database prisma:generate",
     "db:migrate": "pnpm --filter @mediahub/database prisma:migrate",
     "db:deploy": "pnpm --filter @mediahub/database prisma:deploy",

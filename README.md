@@ -1,14 +1,10 @@
 # MediaHub
 
-Base do MediaHub para organizar conteúdo e preparar publicações para YouTube, Instagram e TikTok.
+Central para organizar conteúdos e preparar publicações para YouTube, Instagram e TikTok. Integrações sociais ainda não estão conectadas e métricas reais não estão disponíveis.
 
-> **Estado atual:** integrações sociais ainda não estão conectadas. O dashboard é uma entrada de produto; não exibe métricas inventadas.
+## Início local
 
-## Requisitos e início local
-
-- Node.js 24 LTS
-- pnpm 10.26.1
-- Docker Compose
+Requisitos: Node.js 24, pnpm 10.26.1, Docker Compose.
 
     cp .env.example .env
     docker compose up -d
@@ -17,20 +13,16 @@ Base do MediaHub para organizar conteúdo e preparar publicações para YouTube,
     pnpm db:migrate
     pnpm dev
 
-Web: http://localhost:3000. API: http://localhost:4000. PostgreSQL 5432, Redis 6379 e MinIO 9000 (console 9001).
+Web: localhost:3000. API: localhost:4000. PostgreSQL: 5432, Redis: 6379, MinIO: 9000 e console 9001. Para iniciar o worker de mídia sozinho: pnpm dev:media-worker.
 
-## Comandos
+## Upload
 
-- pnpm db:generate — gerar Prisma Client
-- pnpm db:migrate — gerar/aplicar migration de desenvolvimento
-- pnpm db:deploy — aplicar migrations versionadas
-- pnpm dev:web / pnpm dev:api — executar interfaces
-- pnpm typecheck, pnpm build, pnpm test — verificação estática, build e smoke checks da API
+A API cria URL PUT assinada para objetos no S3/MinIO privado, limita o tamanho a 500 MiB e exige membership Owner/Admin/Editor. Após completar o envio, BullMQ agenda um worker que baixa o arquivo temporariamente e valida assinatura/container e metadados via FFprobe. Consulte os três endpoints de mídia no docs/IMPLEMENTATION_STATUS.md. A interface de upload, upload retomável e transcodificação FFmpeg ainda estão pendentes.
 
-As rotas implementadas de conta são POST /api/v1/auth/register, POST /api/v1/auth/login, POST /api/v1/auth/logout e GET /api/v1/auth/me. POST /api/v1/workspaces cria workspace. Senhas são hash Argon2id; a sessão fica em cookie HttpOnly, SameSite=Lax, com token aleatório armazenado como hash e validade de 14 dias.
+## Conta
 
-## Limites atuais
+Registro, login, logout, sessão e criação de workspace disponíveis. Senhas Argon2id; sessão em cookie HttpOnly/SameSite=Lax; token guardado como hash; validade de 14 dias.
 
-Upload de mídia, filas/workers, OAuth, publicações, sincronização de métricas, IA e analytics ainda estão pendentes. RBAC e isolamento por workspace estão apenas parcialmente estabelecidos; não exponha a instância a usuários sem completar essas proteções.
+Comandos: pnpm db:generate, pnpm db:migrate, pnpm db:deploy, pnpm typecheck, pnpm build, pnpm test.
 
-A API declara as redes desconectadas e publicação ao vivo desabilitada. Fontes oficiais, requisitos e pendências estão em docs/integrations/README.md. Status, decisões e próximos passos: docs/IMPLEMENTATION_STATUS.md.
+OAuth, publicação, IA e analytics ainda não implementados. Veja docs/IMPLEMENTATION_STATUS.md e docs/integrations/README.md.
