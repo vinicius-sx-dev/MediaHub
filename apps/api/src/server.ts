@@ -1,16 +1,21 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
+import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
+import { PrismaClient } from "@mediahub/database";
 import { z } from "zod";
+import { registerAuthRoutes } from "./auth.js";
 
 const Env = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   APP_URL: z.string().url().default("http://localhost:3000"),
+  DATABASE_URL: z.string().url().optional(),
   MEDIAHUB_MODE: z.enum(["demo", "live"]).default("demo"),
   LIVE_PUBLISHING_ENABLED: z.enum(["true", "false"]).default("false").transform(value => value === "true"),
 });
 const env = Env.parse(process.env);
+const db = new PrismaClient();
 
 export async function buildServer(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -26,6 +31,7 @@ export async function buildServer(): Promise<FastifyInstance> {
     credentials: true,
     methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
   });
+  await app.register(cookie);
   await app.register(rateLimit, { max: 120, timeWindow: "1 minute" });
 
   app.setErrorHandler((error, request, reply) => {
@@ -39,10 +45,14 @@ export async function buildServer(): Promise<FastifyInstance> {
   });
 
   app.get("/health/live", async () => ({ status: "ok" }));
-  app.get("/health/ready", async () => ({
-    status: "degraded",
-    dependencies: { database: "not_configured", redis: "not_configured", storage: "not_configured" },
-  }));
+  app.get("/health/ready", async (_request, reply) => {
+    try {
+      await db.$queryRaw`SELECT 1`;
+      return reply.send({ status: "ready", dependencies: { database: "ok", redis: "not_configured", storage: "not_configured" } });
+    } catch {
+      return reply.code(503).send({ status: "degraded", dependencies: { database: "unavailable", redis: "not_configured", storage: "not_configured" } });
+    }
+  });
   app.get("/api/v1/status", async () => ({
     product: "MediaHub",
     mode: env.MEDIAHUB_MODE,
@@ -53,7 +63,9 @@ export async function buildServer(): Promise<FastifyInstance> {
       tiktok: { status: "not_connected", capabilities: [], reason: "OAuth ainda não configurado." },
     },
   }));
+  await registerAuthRoutes(app, db, { appUrl: env.APP_URL, production: env.NODE_ENV === "production" });
 
+  app.addHook("onClose", async () => { await db.$disconnect(); });
   return app;
 }
 
@@ -62,5 +74,6 @@ try {
   await app.listen({ host: process.env.HOST ?? "0.0.0.0", port: Number(process.env.PORT ?? 4000) });
 } catch (error) {
   app.log.error(error);
+  await db.$disconnect();
   process.exit(1);
 }
