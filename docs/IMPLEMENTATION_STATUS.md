@@ -12,8 +12,8 @@ Atualizado em 2026-11-30. Branch: feat/mediahub-mvp.
 | Interface web | Implementada parcialmente | Dashboard, registro, login e biblioteca de mídia |
 | Upload para storage | Implementado no backend e conectado à tela | URL PUT assinada, valida membership, tipo/extensão e limite de 500 MiB |
 | Inspeção de mídia | Worker implementado | BullMQ, FFprobe, assinatura/container, dimensão, duração e SHA-256 |
-| CI | Verde no commit 1caf0c6 | migration PostgreSQL, typecheck, build, auth smoke, rejeição de origem externa e tentativa cross-tenant |
-| Lockfile | Em geração | CI captura dependências resolvidas; próximo passo é salvar o pnpm-lock.yaml e ativar --frozen-lockfile |
+| CI | Validada no commit 31d447a | migration PostgreSQL, typecheck, build e auth smoke; branch atual adiciona verificações de upload-intent e aguarda nova execução de CI |
+| Lockfile | Implementado | pnpm-lock.yaml gerado e CI usa instalação com --frozen-lockfile |
 
 ## Rotas
 
@@ -44,5 +44,7 @@ Upload ainda requer a criação inicial do bucket privado mediahub pelo console 
 - Studio IA (transcrição, análise, texto, capas, legendas) com fornecedores configuráveis e limites.
 - Analytics autorizados, dicionário de métricas, filtros, importação, insights estatísticos, experimentos e exports.
 - Auditoria de segurança, testes de upload/worker, testes cross-tenant para todos endpoints, backups e observabilidade.
+
+Smoke atual também verifica o status HTTP para a criação de uma intenção de upload assinada, origem externa, tentativa cross-tenant e rejeição de extensão executável. Não faz PUT real no MinIO nem executa a fila/FFprobe em integração.
 
 Nenhuma publicação real foi realizada; nenhum canal social está conectado. O produto ainda não satisfaz integralmente os critérios de aceite do MVP descrito na especificação.
