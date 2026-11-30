@@ -1,32 +1,40 @@
 # Estado da implementação
 
-Branch feat/mediahub-mvp. Atualizado em 2026-11-30.
+Atualizado em 2026-11-30. Branch feat/mediahub-mvp.
 
 | Módulo | Situação | Evidência/pendência |
 |---|---|---|
-| Workspace, API e interface | Inicial | Monorepo, dashboard sem métricas fictícias |
-| Conta e workspaces | Implementado | Sessão Argon2id/cookie HttpOnly, fluxo de registro, login e logout; CI smoke |
-| PostgreSQL | Implementado | Schema e migration inicial; aplicada no CI |
-| Upload de vídeo | Implementado no backend | URL PUT assinada, validação de membership, tamanho e MIME declarado, MinIO/S3 |
-| Inspeção | Worker inicial | BullMQ e FFprobe; verificar limites, fixtures e container real em CI |
-| Upload retomável e variantes | Pendente | Multipart/S3 multipart e FFmpeg |
-| Publicação social | Pendente | OAuth, revisão de permissões e aprovação oficial; publicação desabilitada |
-| Analytics e IA | Pendente | Nenhuma métrica real nem provedor ligado |
-| RBAC completo | Pendente | Isolamento em rotas de domínio e papéis completos |
+| Monorepo e infraestrutura | Base pronta | pnpm, PostgreSQL, Redis, MinIO e GitHub Actions |
+| Conta e workspaces | Implementado | Sessão Argon2id/cookie, migration e smoke test no CI |
+| Web | Parcialmente funcional | Dashboard, registro, login e biblioteca de mídia |
+| Upload S3/MinIO | Backend e tela implementados | URL assinada, membership, limite de 500 MiB; bucket local requer criação inicial |
+| Worker de mídia | Implementado inicial | BullMQ, FFprobe, assinatura de container, dimensões/duração e SHA-256 |
+| Upload multipart/resumível | Pendente | PUT único até 500 MiB nesta etapa |
+| Variantes/FFmpeg | Pendente | Ainda não há transcode nem crop/preview |
+| RBAC/isolamento tenant | Parcial | Upload valida membership e papel; outras rotas de domínio ainda não existem |
+| Publicação/OAuth social | Pendente | Políticas/aprovações e credenciais ainda não validadas |
+| Analytics/IA | Pendente | Nenhuma métrica social real disponível |
+| Testes de integração de mídia | Pendente | CI atual cobre auth e build; precisa MinIO/Redis e fixture de vídeo |
 
-## Rotas de mídia
+## Rotas implementadas
 
-GET /api/v1/workspaces/:workspaceId/media; POST /api/v1/workspaces/:workspaceId/media/upload-intents; POST /api/v1/workspaces/:workspaceId/media/:assetId/complete. Upload limitado a 500 MiB. Worker verifica assinatura, container e metadados com FFprobe. O front-end ainda não oferece o fluxo completo de cadastro, seleção de workspace e upload.
+- POST /api/v1/auth/register; POST /api/v1/auth/login; POST /api/v1/auth/logout; GET /api/v1/auth/me
+- POST /api/v1/workspaces
+- GET /api/v1/workspaces/:workspaceId/media
+- POST /api/v1/workspaces/:workspaceId/media/upload-intents
+- POST /api/v1/workspaces/:workspaceId/media/:assetId/complete
+- GET /health/live; GET /health/ready; GET /api/v1/status
 
-## CI
+As redes permanecem desconectadas, sem publicações ao vivo. O fluxo de upload depende de bucket privado e CORS de origem explícita. A URL assinada tem curta duração.
 
-Execução anterior: migration PostgreSQL, typecheck, build e smoke auth aprovados após correção do erro TS. O commit com upload precisa de nova execução. Nenhum teste de processamento de arquivo está declarado como aprovado.
+## Próximas etapas prioritárias
 
-## Riscos/pendências prioritários
+1. Verificar novo CI após alterações de mídia/web.
+2. Criar testes reais para upload, arquivo inválido, tenant e worker, com Redis/MinIO.
+3. Implementar upload multipart e FFmpeg com limites por worker.
+4. Completar papéis/convites/MFA/recovery e autorização por recurso.
+5. Avaliar documentação oficial e políticas atuais de cada plataforma antes de integrar OAuth.
+6. Construir workflow de publicação, calendários, outbox, retries e reconciliação.
+7. Implementar analytics, proveniência, IA com provedores configuráveis e controles de custo.
 
-1. Confirmar upload/worker e armazenamento privado no CI/Compose.
-2. Gerar variantes por FFmpeg com recurso de worker limitado.
-3. Construir telas de auth, biblioteca e agendamento.
-4. Aplicar RBAC multi-tenant a cada rota.
-5. Validar separadamente política e capacidade de YouTube, Instagram e TikTok antes de conectar.
-6. Implementar filas de publicação, reconciliação e coleta de analytics respeitando limites por origem.
+Nenhum serviço externo foi conectado e nenhuma publicação pública ocorreu.
