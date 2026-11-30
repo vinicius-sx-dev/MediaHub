@@ -27,6 +27,24 @@ const workspace = await fetch(`${api}/api/v1/workspaces`, {
 });
 assert.equal(workspace.status, 201, "authenticated user should create a workspace");
 
+
+const uploadIntent = await fetch(`${api}/api/v1/workspaces/${account.workspaces[0].id}/media/upload-intents`, {
+  method: "POST",
+  headers: { ...jsonHeaders, cookie },
+  body: JSON.stringify({ fileName: "short.mp4", contentType: "video/mp4", sizeBytes: 1024 }),
+});
+assert.equal(uploadIntent.status, 201, "workspace editor should be able to prepare a signed upload");
+const intentBody = await uploadIntent.json();
+assert.match(intentBody.uploadUrl, /^http:\/\/localhost:9000\//);
+assert.equal(intentBody.expiresInSeconds, 600);
+
+const invalidFile = await fetch(`${api}/api/v1/workspaces/${account.workspaces[0].id}/media/upload-intents`, {
+  method: "POST",
+  headers: { ...jsonHeaders, cookie },
+  body: JSON.stringify({ fileName: "payload.exe", contentType: "video/mp4", sizeBytes: 1024 }),
+});
+assert.equal(invalidFile.status, 400, "unsupported extensions must be rejected");
+
 const logout = await fetch(`${api}/api/v1/auth/logout`, {
   method: "POST",
   headers: { origin, cookie },
