@@ -35,11 +35,13 @@ export async function buildServer(): Promise<FastifyInstance> {
   await app.register(rateLimit, { max: 120, timeWindow: "1 minute" });
 
   app.setErrorHandler((error, request, reply) => {
-    request.log.error({ err: error, requestId: request.id }, "request failed");
-    const statusCode = error.statusCode && error.statusCode < 500 ? error.statusCode : 500;
+    const safeError = error instanceof Error ? error : new Error("Unknown request error");
+    request.log.error({ err: safeError, requestId: request.id }, "request failed");
+    const candidate = "statusCode" in safeError ? safeError.statusCode : undefined;
+    const statusCode = typeof candidate === "number" && candidate >= 400 && candidate < 500 ? candidate : 500;
     return reply.status(statusCode).send({
       code: statusCode === 500 ? "INTERNAL_ERROR" : "REQUEST_ERROR",
-      message: statusCode === 500 ? "Ocorreu um erro interno." : error.message,
+      message: statusCode === 500 ? "Ocorreu um erro interno." : safeError.message,
       requestId: request.id,
     });
   });
@@ -73,7 +75,7 @@ const app = await buildServer();
 try {
   await app.listen({ host: process.env.HOST ?? "0.0.0.0", port: Number(process.env.PORT ?? 4000) });
 } catch (error) {
-  app.log.error(error);
+  app.log.error({ err: error });
   await db.$disconnect();
   process.exit(1);
 }
