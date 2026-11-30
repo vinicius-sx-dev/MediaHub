@@ -8,8 +8,8 @@ type Status = { mode: "demo" | "live"; livePublishingEnabled: boolean; integrati
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
 const nav = [
-  ["Visão geral", Gauge], ["Publicações", Clapperboard], ["Calendário", CalendarDays],
-  ["Biblioteca", FolderOpen], ["Analytics", Activity], ["Insights", Lightbulb],
+  ["Visão geral", Gauge, "/"], ["Publicações", Clapperboard, "/publications"], ["Calendário", CalendarDays, "/calendar"],
+  ["Biblioteca", FolderOpen, "/library"], ["Analytics", Activity, "/analytics"], ["Insights", Lightbulb, "/insights"],
 ] as const;
 
 export default function Home() {
@@ -25,7 +25,7 @@ export default function Home() {
       <a className="brand" href="#"><span className="brand-mark">M</span><span>mediahub<small>STUDIO</small></span></a>
       <div className="workspace"><span className="avatar">V</span><span><b>Meu workspace</b><small>Plano de demonstração</small></span><span className="chevron">⌄</span></div>
       <p className="section-label">MENU</p>
-      <nav>{nav.map(([label, Icon], i) => <a className={i === 0 ? "nav-item active" : "nav-item"} key={label} href="#"><Icon size={18}/>{label}{label === "Publicações" && <span className="count">0</span>}</a>)}</nav>
+      <nav>{nav.map(([label, Icon, href], i) => <a className={i === 0 ? "nav-item active" : "nav-item"} key={label} href={href}><Icon size={18}/>{label}{label === "Publicações" && <span className="count">0</span>}</a>)}</nav>
       <p className="section-label lower">CANAIS CONECTADOS</p>
       <div className="channel"><Youtube size={17} color="#ff4848"/> YouTube <span className="disconnected">desconectado</span></div>
       <div className="channel"><Instagram size={17} color="#d34e9a"/> Instagram <span className="disconnected">desconectado</span></div>
@@ -35,7 +35,7 @@ export default function Home() {
     <section className="content">
       <header className="topbar"><div className="crumb">Meu workspace <span>/</span> Visão geral</div><div className="top-actions"><span className={demo ? "mode-pill demo" : "mode-pill live"}><i/> {demo ? "Modo demonstração" : "Modo real"}</span><button className="icon-button" aria-label="Configurações"><Settings2 size={18}/></button></div></header>
       <div className="page">
-        <div className="heading"><div><p className="eyebrow">SEGUNDA-FEIRA, 30 DE NOVEMBRO</p><h1>Visão geral</h1><p className="subheading">Acompanhe seus conteúdos e planeje o que vem a seguir.</p></div><button className="primary"><UploadCloud size={17}/> Novo conteúdo</button></div>
+        <div className="heading"><div><p className="eyebrow">SEGUNDA-FEIRA, 30 DE NOVEMBRO</p><h1>Visão geral</h1><p className="subheading">Acompanhe seus conteúdos e planeje o que vem a seguir.</p></div><a className="primary new-content" href="/library"><UploadCloud size={17}/> Novo conteúdo</a></div>
         {demo && <div className="notice"><ShieldCheck size={18}/><div><b>Ambiente de demonstração</b><span>Nenhuma rede social está conectada. Os dados desta tela são exemplos sintéticos e não representam métricas reais.</span></div><button>Configurar integrações <span>→</span></button></div>}
         <div className="section-heading"><div><h2>Resumo do período</h2><p>Últimos 30 dias <span>·</span> Todas as plataformas</p></div><button className="filter">Últimos 30 dias <span>⌄</span></button></div>
         <div className="metrics">
