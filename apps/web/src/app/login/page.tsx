@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { apiRequest } from "../../lib/api";
 
-const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 export default function LoginPage() {
   const router = useRouter();
   const [email,setEmail] = useState("");
@@ -14,9 +14,7 @@ export default function LoginPage() {
   async function submit(event: FormEvent) {
     event.preventDefault(); setError(""); setBusy(true);
     try {
-      const response = await fetch(`${api}/api/v1/auth/login`, { method:"POST", credentials:"include", headers:{"content-type":"application/json"}, body:JSON.stringify({email,password}) });
-      const body = await response.json().catch(()=>({}));
-      if (!response.ok) throw new Error(body.message ?? "Não foi possível entrar.");
+      await apiRequest("/api/v1/auth/login", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({email,password}) });
       router.push("/");
     } catch (e) { setError(e instanceof Error ? e.message : "Falha de conexão com a API."); }
     finally { setBusy(false); }

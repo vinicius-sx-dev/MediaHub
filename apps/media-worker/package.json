@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/worker.ts",
-    "start": "node dist/worker.js",
+    "dev": "node --env-file-if-exists=../../.env --watch --import tsx src/worker.ts",
+    "start": "node --env-file-if-exists=../../.env dist/worker.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

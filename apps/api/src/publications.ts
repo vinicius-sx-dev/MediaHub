@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { PrismaClient } from "@mediahub/database";
+import { PublicationStatus } from "@prisma/client";
 import { z } from "zod";
 
 const COOKIE = "mediahub_session";
@@ -137,6 +138,7 @@ export async function registerPublicationRoutes(app: FastifyInstance, db: Prisma
     const access = await accessWorkspace(db, request, workspaceId);
     if (!access) return fail(reply, 403, "FORBIDDEN", "Acesso ao workspace não autorizado.");
     const query = request.query as { status?: string };
+    if (query.status && !Object.values(PublicationStatus).includes(query.status as PublicationStatus)) return fail(reply, 400, "INVALID_STATUS", "Status de publicação inválido.");
     const items = await db.publication.findMany({
       where: { content: { workspaceId }, ...(query.status ? { status: query.status as never } : {}) },
       include: { account: { select: { id: true, platform: true, displayName: true, connectionMode: true, connectedAt: true } }, content: { select: { id: true, title: true, assetId: true } } },

@@ -5,6 +5,8 @@ import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import { PrismaClient } from "@mediahub/database";
 import { z } from "zod";
+import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
+import { Redis } from "ioredis";
 import { registerAuthRoutes } from "./auth.js";
 import { registerMediaRoutes } from "./media.js";
 import { registerPublicationRoutes } from "./publications.js";
@@ -51,12 +53,22 @@ export async function buildServer(): Promise<FastifyInstance> {
   });
   app.get("/health/live", async () => ({ status: "ok" }));
   app.get("/health/ready", async (_request, reply) => {
-    try {
-      await db.$queryRaw`SELECT 1`;
-      return reply.send({ status: "ready", dependencies: { database: "ok", redis: "configured", storage: "configured" } });
-    } catch {
-      return reply.code(503).send({ status: "degraded", dependencies: { database: "unavailable", redis: "configured", storage: "configured" } });
-    }
+    const deadline = <T>(promise: Promise<T>) => Promise.race([
+      promise, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 3000)),
+    ]);
+    const redis = new Redis(env.REDIS_URL, { lazyConnect: true, connectTimeout: 2500, maxRetriesPerRequest: 0, enableOfflineQueue: false, retryStrategy: () => null });
+    redis.on("error", () => {});
+    const storage = new S3Client({ endpoint: env.S3_ENDPOINT, region: env.S3_REGION, forcePathStyle: true, maxAttempts: 1,
+      credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY } });
+    const checks = await Promise.allSettled([
+      deadline(db.$queryRaw`SELECT 1`),
+      deadline(redis.connect().then(() => redis.ping())),
+      storage.send(new HeadBucketCommand({ Bucket: env.S3_BUCKET }), { abortSignal: AbortSignal.timeout(3000) }),
+    ]);
+    redis.disconnect(); storage.destroy();
+    const dependencies = Object.fromEntries(["database", "redis", "storage"].map((name, i) => [name, checks[i]?.status === "fulfilled" ? "ok" : "unavailable"]));
+    const ready = checks.every(result => result.status === "fulfilled");
+    return reply.code(ready ? 200 : 503).send({ status: ready ? "ready" : "degraded", dependencies });
   });
   app.get("/api/v1/status", async () => ({ product: "MediaHub", mode: env.MEDIAHUB_MODE, livePublishingEnabled: env.LIVE_PUBLISHING_ENABLED, integrations: {
     youtube: { status: "not_connected", capabilities: [], reason: "OAuth ainda não configurado." },

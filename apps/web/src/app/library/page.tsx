@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ChangeEvent, useEffect, useState } from "react";
 import { UploadCloud, Video } from "lucide-react";
+import { apiRequest, ApiError } from "../../lib/api";
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 type Workspace = { id: string; name: string; role: string };
@@ -10,6 +11,8 @@ type Asset = { id: string; originalName: string; sizeBytes: string; durationMs: 
 const statusLabel: Record<string,string> = { upload_pending:"Aguardando envio", processing:"Verificando vídeo", ready:"Pronto", failed:"Falha na validação" };
 
 export default function LibraryPage() {
+  const [loadState,setLoadState] = useState<"loading"|"unauthenticated"|"no-workspace"|"error"|"ready">("loading");
+  const [loadError,setLoadError] = useState("");
   const [workspace,setWorkspace] = useState<Workspace|null>(null);
   const [assets,setAssets] = useState<Asset[]>([]);
   const [file,setFile] = useState<File|null>(null);
@@ -17,14 +20,17 @@ export default function LibraryPage() {
   const [busy,setBusy] = useState(false);
   useEffect(()=>{ void load(); },[]);
   async function load() {
-    const me = await fetch(`${api}/api/v1/auth/me`,{credentials:"include"});
-    if (!me.ok) return;
-    const body = await me.json();
-    const selected = body.workspaces?.[0];
-    if (!selected) return;
-    setWorkspace(selected);
-    const response = await fetch(`${api}/api/v1/workspaces/${selected.id}/media`,{credentials:"include"});
-    if (response.ok) setAssets((await response.json()).items);
+    setLoadState("loading");
+    try {
+      const body = await apiRequest<{workspaces: Workspace[]}>("/api/v1/auth/me");
+      const selected = body.workspaces?.[0];
+      if (!selected) { setLoadState("no-workspace"); return; }
+      const result = await apiRequest<{items: Asset[]}>(`/api/v1/workspaces/${selected.id}/media`);
+      setWorkspace(selected); setAssets(result.items); setLoadState("ready");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) { setLoadState("unauthenticated"); }
+      else { setLoadError(error instanceof Error ? error.message : "Não foi possível carregar a biblioteca."); setLoadState("error"); }
+    }
   }
   function selectFile(event: ChangeEvent<HTMLInputElement>) { setFile(event.target.files?.[0] ?? null); setMessage(""); }
   async function upload() {
@@ -56,9 +62,12 @@ export default function LibraryPage() {
       }
       setMessage("O processamento continua em segundo plano. Atualize a página para ver o status.");
     } catch(error) {
-      setMessage(error instanceof Error?error.message:"Não foi possível concluir o envio.");
+      setMessage(error instanceof TypeError ? "Falha de conexão com a API ou com o armazenamento. Confira os serviços e tente novamente." : error instanceof Error ? error.message : "Não foi possível concluir o envio.");
     } finally { setBusy(false); }
   }
+  if (loadState === "loading") return <main className="library-page"><p role="status">Carregando biblioteca…</p></main>;
+  if (loadState === "error") return <main className="library-page"><Link href="/">← Visão geral</Link><h1>Biblioteca indisponível</h1><p role="alert">{loadError}</p><button onClick={() => void load()}>Tentar novamente</button></main>;
+  if (loadState === "no-workspace") return <main className="library-page"><Link href="/">← Visão geral</Link><h1>Biblioteca de mídia</h1><p>Sua conta não possui workspace disponível.</p></main>;
   if (!workspace) return <main className="library-page"><Link href="/" className="back-link">← Visão geral</Link><h1>Biblioteca de mídia</h1><p>Entre na sua conta para enviar e organizar vídeos.</p><Link className="primary link-button" href="/login">Entrar</Link></main>;
   return <main className="library-page"><Link href="/" className="back-link">← Visão geral</Link><div className="library-heading"><div><p className="eyebrow">WORKSPACE · {workspace.name.toUpperCase()}</p><h1>Biblioteca de mídia</h1><p className="subheading">Envie um original. O arquivo ficará privado e será inspecionado antes de poder ser usado.</p></div></div><section className="upload-card"><div className="upload-icon"><UploadCloud size={22}/></div><div><h2>Adicionar vídeo</h2><p>MP4, MOV, WebM, MKV ou AVI · máximo de 500 MiB</p></div><label className="file-picker">{file?file.name:"Escolher arquivo"}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo,.mkv,.avi" onChange={selectFile}/></label><button className="primary" disabled={!file||busy} onClick={()=>void upload()}>{busy?"Enviando…":"Enviar vídeo"}</button>{message&&<p className="upload-message" role="status">{message}</p>}</section><section className="asset-section"><h2>Arquivos</h2>{assets.length===0?<p className="empty-library">Seus vídeos aparecerão aqui após o primeiro envio.</p>:assets.map(asset=><article className="asset-row" key={asset.id}><span className="asset-icon"><Video size={18}/></span><div className="asset-info"><b>{asset.originalName}</b><small>{asset.width&&asset.height?`${asset.width}×${asset.height} · `:""}{(Number(asset.sizeBytes)/1024/1024).toFixed(1)} MiB</small></div><span className={asset.status==="ready"?"asset-status ready":"asset-status"}>{statusLabel[asset.status]??asset.status}</span></article>)}</section></main>;
 }

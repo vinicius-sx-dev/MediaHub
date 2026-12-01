@@ -48,3 +48,11 @@ Upload ainda requer a criação inicial do bucket privado mediahub pelo console 
 Smoke atual verifica autenticação e sessão, email duplicado, rejeição de origem externa, isolamento cross-tenant para upload-intent, geração de intenção PUT assinada e rejeição de extensão executável. Não faz PUT real no MinIO nem executa a fila/FFprobe em integração.
 
 Nenhuma publicação real foi realizada; nenhum canal social está conectado. O produto ainda não satisfaz integralmente os critérios de aceite do MVP descrito na especificação.
+
+## Atualização parcial — correções prioritárias
+
+Base `c5a5b23`. Esta atualização não finaliza o MVP. A página inicial foi simplificada temporariamente: carrega sessão real e permite logout, mostra indisponibilidade da API e não exibe métricas ou contagens fictícias. A biblioteca distingue carregamento, ausência de sessão/workspace e falha, com opção de tentar novamente. Login e cadastro usam cliente HTTP compartilhado. O primeiro workspace continua sendo usado pela biblioteca; seleção e criação na interface ainda não foram implementadas.
+
+Os scripts da API, worker, web e Prisma carregam o `.env` da raiz sem sobrescrever variáveis existentes. Readiness consulta banco, Redis e bucket (HEAD) e sinaliza 503 quando qualquer um estiver indisponível. Existe `pnpm storage:init` para criar o bucket se o servidor S3 estiver acessível; ainda não foi verificado com S3 real. Status de publicação inválido retorna 400.
+
+**Pendências:** imagem MinIO do Compose ainda não foi substituída nem validada, não há bootstrap completo com Docker, nem validação de upload, sessões e worker ponta a ponta. A interface compartilhada original, seleção de workspace, editor, calendário, páginas adicionais, contas de planejamento, dispatcher/outbox, FFmpeg, multipart, analytics, importação, recuperação e MFA continuam pendentes. A API de publicação existente não equivale a publicação real e não há worker de despacho. Integrações sociais e IA não estão ativas. Consulte `docs/VALIDATION_REPORT.md`.

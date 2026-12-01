@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { apiRequest } from "../../lib/api";
 
-const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 export default function RegisterPage() {
   const router = useRouter();
   const [displayName,setDisplayName] = useState("");
@@ -15,9 +15,7 @@ export default function RegisterPage() {
   async function submit(event: FormEvent) {
     event.preventDefault(); setError(""); setBusy(true);
     try {
-      const response = await fetch(`${api}/api/v1/auth/register`, { method:"POST", credentials:"include", headers:{"content-type":"application/json"}, body:JSON.stringify({displayName,email,password}) });
-      const body = await response.json().catch(()=>({}));
-      if (!response.ok) throw new Error(body.message ?? "Não foi possível criar a conta.");
+      await apiRequest("/api/v1/auth/register", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({displayName,email,password}) });
       router.push("/");
     } catch (e) { setError(e instanceof Error ? e.message : "Falha de conexão com a API."); }
     finally { setBusy(false); }
